@@ -11,6 +11,7 @@ export {
 		  public:
 			PtrSharedHandleData(const std::shared_ptr<void> &data);
 			void Invalidate();
+			const std::shared_ptr<void> &GetShared() const { return m_data; }
 			void *GetData();
 		  private:
 			std::shared_ptr<void> m_data = nullptr;
@@ -30,7 +31,7 @@ export {
 			TSharedHandle(const std::shared_ptr<PtrSharedHandleData> &data, T *typedDataPtr);
 			TSharedHandle();
 			TSharedHandle(std::nullptr_t);
-			TSharedHandle(T *data, const std::function<void(T *)> &customDeleter = nullptr);
+			explicit TSharedHandle(T *data, const std::function<void(T *)> &customDeleter = nullptr);
 			TSharedHandle(const TWeakSharedHandle<T> &) = delete;
 			inline ~TSharedHandle() {}
 			operator TWeakSharedHandle<T>() const;
@@ -113,6 +114,11 @@ export {
 			TWeakSharedHandle();
 			inline ~TWeakSharedHandle() {};
 
+			template<class U>
+			TWeakSharedHandle(U *) = delete;
+			template<class U>
+			TWeakSharedHandle &operator=(U *) = delete;
+
 			TWeakSharedHandle<T> operator=(const TWeakSharedHandle<T> &other);
 			TWeakSharedHandle<T> operator=(const TSharedHandle<T> &other);
 
@@ -137,6 +143,14 @@ export {
 			T *GetRawPtr();
 			void Remove();
 			void Reset();
+
+			std::shared_ptr<T> Lock() const
+			{
+				auto data = m_data.lock();
+				if(!m_typedPtr || !data || !data->GetData())
+					return nullptr;
+				return {data->GetShared(), m_typedPtr}; // shares ownership of the object
+			}
 
 			// Alias methods for compatibility with shared_ptr
 			bool valid() const { return IsValid(); }
@@ -201,16 +215,12 @@ export {
 		template<typename T>
 		bool TSharedHandle<T>::operator==(const TSharedHandle<T> &other) const
 		{
-			if(!m_data)
-				return !other.m_data;
-			return m_data->GetData() == other.m_data->GetData();
+			return Get() == other.Get();
 		}
 		template<typename T>
 		bool TSharedHandle<T>::operator==(const T *other) const
 		{
-			if(!m_data)
-				return !other;
-			return m_data->GetData() == other;
+			return Get() == other;
 		}
 		template<typename T>
 		T *TSharedHandle<T>::operator->()
@@ -235,7 +245,7 @@ export {
 		template<typename T>
 		bool TSharedHandle<T>::IsValid() const
 		{
-			return m_data && m_data->GetData() != nullptr;
+			return m_typedPtr && m_data && m_data->GetData();
 		}
 		template<typename T>
 		bool TSharedHandle<T>::IsExpired() const
@@ -265,7 +275,8 @@ export {
 		template<typename T>
 		void TSharedHandle<T>::Remove()
 		{
-			m_data->Invalidate();
+			if(m_data)
+				m_data->Invalidate();
 		}
 
 		template<typename T>
@@ -330,16 +341,12 @@ export {
 		template<typename T>
 		bool TWeakSharedHandle<T>::operator==(const TWeakSharedHandle<T> &other) const
 		{
-			if(m_data.expired())
-				return other.m_data.expired();
-			return m_data.lock()->GetData() == other.m_data.lock()->GetData();
+			return Get() == other.Get();
 		}
 		template<typename T>
 		bool TWeakSharedHandle<T>::operator==(const T *other) const
 		{
-			if(m_data.expired())
-				return !other;
-			return m_data.lock()->GetData() == other;
+			return Get() == other;
 		}
 		template<typename T>
 		bool TWeakSharedHandle<T>::operator==(std::nullptr_t) const
@@ -374,9 +381,8 @@ export {
 		template<typename T>
 		bool TWeakSharedHandle<T>::IsValid() const
 		{
-			if (auto lockedData = m_data.lock())
-				return lockedData->GetData() != nullptr;
-			return false;
+			auto data = m_data.lock();
+			return m_typedPtr && data && data->GetData();
 		}
 		template<typename T>
 		bool TWeakSharedHandle<T>::IsExpired() const
@@ -406,7 +412,8 @@ export {
 		template<typename T>
 		void TWeakSharedHandle<T>::Remove()
 		{
-			m_data.lock()->Invalidate();
+			if(auto data = m_data.lock())
+				data->Invalidate();
 		}
 		template<typename T>
 		void TWeakSharedHandle<T>::Reset()
