@@ -112,6 +112,7 @@ export {
 			Path operator/(const char *other) const { return *this / std::string_view(other); }
 
 			operator std::string() const { return m_path; }
+			operator std::string_view() const { return m_path; }
 
 			std::string_view GetPath() const;
 			std::string_view GetFileName() const;
