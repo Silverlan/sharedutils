@@ -191,6 +191,7 @@ export {
 		template<typename T>
 		TSharedHandle<T>::TSharedHandle(T *data, const std::function<void(T *)> &customDeleter) : m_data {std::make_shared<PtrSharedHandleData>(customDeleter ? std::shared_ptr<T> {data, customDeleter} : std::shared_ptr<T> {data})}, m_typedPtr {data}
 		{
+			static_assert(!std::is_polymorphic_v<T> || std::has_virtual_destructor_v<T> || std::is_final_v<T>, "deleting through T* would skip derived destructors. Mark destructor as virtual or the class as final.");
 		}
 
 		template<typename T>
